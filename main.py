@@ -28,13 +28,24 @@ def inicializar_banco():
                 id SERIAL PRIMARY KEY,
                 ano_contrato VARCHAR(4) NOT NULL,
                 nome_contrato VARCHAR(255) NOT NULL,
+                numero_nota VARCHAR(100) NOT NULL DEFAULT '',
                 periodo_mes VARCHAR(60) NOT NULL,
                 valor_nota NUMERIC(15, 2) DEFAULT 0.00,
                 processo_sei VARCHAR(100) NOT NULL,
                 numero_empenho VARCHAR(100) NOT NULL,
                 autorizacao_fornecimento VARCHAR(100) NOT NULL,
+                link_certidoes TEXT NOT NULL DEFAULT '',
                 criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+        """)
+
+        cur.execute("""
+            ALTER TABLE notas_fiscais_contratos
+            ADD COLUMN IF NOT EXISTS numero_nota VARCHAR(100) NOT NULL DEFAULT '';
+        """)
+        cur.execute("""
+            ALTER TABLE notas_fiscais_contratos
+            ADD COLUMN IF NOT EXISTS link_certidoes TEXT NOT NULL DEFAULT '';
         """)
 
         conn.commit()
@@ -110,33 +121,43 @@ def notas_fiscais_page():
                     nome_contrato = ui.input(
                         label='Nome do Contrato:',
                         placeholder='Ex: Contrato 012/2026 - Limpeza Urbana'
-                    ).classes('w-full sm:w-1/2').props('outlined dense')
+                    ).classes('w-full sm:w-5/12').props('outlined dense')
+
+                    numero_nota = ui.input(
+                        label='Nº da Nota Fiscal:',
+                        placeholder='Ex: NF 000123'
+                    ).classes('w-full sm:w-2/12').props('outlined dense')
 
                     periodo_mes = ui.input(
                         label='Período do Serviço / Mês:',
                         placeholder='Ex: 11/2026 ou Novembro/2026'
-                    ).classes('w-full sm:w-1/4').props('outlined dense')
+                    ).classes('w-full sm:w-3/12').props('outlined dense')
 
                     valor_nota = ui.input(
                         label='Valor da Nota:',
                         value='R$ 0,00'
-                    ).classes('w-full sm:w-1/4').props('outlined dense')
+                    ).classes('w-full sm:w-2/12').props('outlined dense')
 
                 with ui.row().classes('w-full gap-4 flex-col sm:flex-row'):
                     processo_sei = ui.input(
                         label='Nº Processo SEI:',
                         placeholder='Ex: 6010.2026/0001234-5'
-                    ).classes('w-full sm:w-1/3').props('outlined dense')
+                    ).classes('w-full sm:w-3/12').props('outlined dense')
 
                     numero_empenho = ui.input(
                         label='Nº do Empenho:',
                         placeholder='Ex: 2026NE000456'
-                    ).classes('w-full sm:w-1/3').props('outlined dense')
+                    ).classes('w-full sm:w-3/12').props('outlined dense')
 
                     autorizacao_fornecimento = ui.input(
                         label='Autorização de Fornecimento (AF):',
                         placeholder='Ex: AF 789/2026'
-                    ).classes('w-full sm:w-1/3').props('outlined dense')
+                    ).classes('w-full sm:w-3/12').props('outlined dense')
+
+                    link_certidoes = ui.input(
+                        label='Link Certidões Negativas:',
+                        placeholder='https://...'
+                    ).classes('w-full sm:w-3/12').props('outlined dense')
 
                 valor_nota.on(
                     'update:model-value',
@@ -147,12 +168,13 @@ def notas_fiscais_page():
                     ano = select_ano.value
                     if (
                         not nome_contrato.value.strip()
+                        or not numero_nota.value.strip()
                         or not periodo_mes.value.strip()
                         or not processo_sei.value.strip()
                         or not numero_empenho.value.strip()
                         or not autorizacao_fornecimento.value.strip()
                     ):
-                        ui.notify('Preencha todos os campos da nota fiscal!', type='warning')
+                        ui.notify('Preencha os campos obrigatórios da nota fiscal!', type='warning')
                         return
 
                     val_float = moeda_para_float(valor_nota.value)
@@ -165,27 +187,31 @@ def notas_fiscais_page():
                         cur = conn.cursor()
                         cur.execute("""
                             INSERT INTO notas_fiscais_contratos
-                            (ano_contrato, nome_contrato, periodo_mes, valor_nota,
-                             processo_sei, numero_empenho, autorizacao_fornecimento)
-                            VALUES (%s, %s, %s, %s, %s, %s, %s);
+                            (ano_contrato, nome_contrato, numero_nota, periodo_mes, valor_nota,
+                             processo_sei, numero_empenho, autorizacao_fornecimento, link_certidoes)
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s);
                         """, (
                             ano,
                             nome_contrato.value.strip(),
+                            numero_nota.value.strip(),
                             periodo_mes.value.strip(),
                             val_float,
                             processo_sei.value.strip(),
                             numero_empenho.value.strip(),
-                            autorizacao_fornecimento.value.strip()
+                            autorizacao_fornecimento.value.strip(),
+                            link_certidoes.value.strip()
                         ))
                         conn.commit()
                         cur.close()
                         conn.close()
 
+                        numero_nota.value = ''
                         periodo_mes.value = ''
                         valor_nota.value = 'R$ 0,00'
                         processo_sei.value = ''
                         numero_empenho.value = ''
                         autorizacao_fornecimento.value = ''
+                        link_certidoes.value = ''
 
                         recarregar_tudo()
                         ui.notify(f'Nota lançada no contrato ({ano}) e soma atualizada!', type='positive')
@@ -213,11 +239,13 @@ def notas_fiscais_page():
 
             edit_id = ui.input('ID').classes('hidden')
             edit_contrato = ui.input('Nome do Contrato').classes('w-full').props('outlined dense')
+            edit_numero_nota = ui.input('Nº da Nota Fiscal').classes('w-full').props('outlined dense')
             edit_periodo = ui.input('Período do Serviço / Mês').classes('w-full').props('outlined dense')
             edit_valor = ui.input('Valor da Nota').classes('w-full').props('outlined dense')
             edit_sei = ui.input('Nº Processo SEI').classes('w-full').props('outlined dense')
             edit_empenho = ui.input('Nº do Empenho').classes('w-full').props('outlined dense')
             edit_af = ui.input('Autorização de Fornecimento (AF)').classes('w-full').props('outlined dense')
+            edit_certidoes = ui.input('Link Certidões Negativas').classes('w-full').props('outlined dense')
 
             edit_valor.on(
                 'update:model-value',
@@ -231,19 +259,23 @@ def notas_fiscais_page():
                     cur.execute("""
                         UPDATE notas_fiscais_contratos
                         SET nome_contrato = %s,
+                            numero_nota = %s,
                             periodo_mes = %s,
                             valor_nota = %s,
                             processo_sei = %s,
                             numero_empenho = %s,
-                            autorizacao_fornecimento = %s
+                            autorizacao_fornecimento = %s,
+                            link_certidoes = %s
                         WHERE id = %s;
                     """, (
                         edit_contrato.value.strip(),
+                        edit_numero_nota.value.strip(),
                         edit_periodo.value.strip(),
                         moeda_para_float(edit_valor.value),
                         edit_sei.value.strip(),
                         edit_empenho.value.strip(),
                         edit_af.value.strip(),
+                        edit_certidoes.value.strip(),
                         int(edit_id.value)
                     ))
                     conn.commit()
@@ -280,11 +312,13 @@ def notas_fiscais_page():
         def abrir_edicao(nota):
             edit_id.value = str(nota['id'])
             edit_contrato.value = nota['nome_contrato']
+            edit_numero_nota.value = nota.get('numero_nota', '')
             edit_periodo.value = nota['periodo_mes']
             edit_valor.value = float_para_moeda(nota['valor_nota'])
             edit_sei.value = nota['processo_sei']
             edit_empenho.value = nota['numero_empenho']
             edit_af.value = nota['autorizacao_fornecimento']
+            edit_certidoes.value = nota.get('link_certidoes', '')
             modal_edicao.open()
 
         dados_ano_cache = []
@@ -296,8 +330,8 @@ def notas_fiscais_page():
                 conn = get_db_connection()
                 cur = conn.cursor()
                 cur.execute("""
-                    SELECT id, ano_contrato, nome_contrato, periodo_mes, valor_nota,
-                           processo_sei, numero_empenho, autorizacao_fornecimento
+                    SELECT id, ano_contrato, nome_contrato, numero_nota, periodo_mes, valor_nota,
+                           processo_sei, numero_empenho, autorizacao_fornecimento, link_certidoes
                     FROM notas_fiscais_contratos
                     WHERE ano_contrato = %s
                     ORDER BY nome_contrato ASC, id ASC;
@@ -323,7 +357,6 @@ def notas_fiscais_page():
             ano = select_ano.value
             contrato_escolhido = filtro_contrato.value
 
-            # Agrupa por nome do contrato
             grupos: dict[str, list[dict]] = {}
             for r in dados_ano_cache:
                 nome_c = r['nome_contrato']
@@ -341,10 +374,12 @@ def notas_fiscais_page():
                 return
 
             colunas = [
+                {'name': 'numero_nota', 'label': 'Nº Nota Fiscal', 'field': 'numero_nota', 'align': 'left', 'sortable': True},
                 {'name': 'periodo_mes', 'label': 'Período / Mês', 'field': 'periodo_mes', 'align': 'left', 'sortable': True},
                 {'name': 'processo_sei', 'label': 'Nº Processo SEI', 'field': 'processo_sei', 'align': 'left', 'sortable': True},
                 {'name': 'numero_empenho', 'label': 'Nº Empenho', 'field': 'numero_empenho', 'align': 'left', 'sortable': True},
                 {'name': 'autorizacao_fornecimento', 'label': 'Autorização de Fornecimento', 'field': 'autorizacao_fornecimento', 'align': 'left', 'sortable': True},
+                {'name': 'link_certidoes', 'label': 'Certidões Negativas', 'field': 'link_certidoes', 'align': 'center'},
                 {'name': 'valor_txt', 'label': 'Valor da Nota', 'field': 'valor_txt', 'align': 'right', 'sortable': True},
             ]
 
@@ -368,10 +403,12 @@ def notas_fiscais_page():
                             {
                                 'id': n['id'],
                                 'nome_contrato': n['nome_contrato'],
+                                'numero_nota': n.get('numero_nota') or '-',
                                 'periodo_mes': n['periodo_mes'],
                                 'processo_sei': n['processo_sei'],
                                 'numero_empenho': n['numero_empenho'],
                                 'autorizacao_fornecimento': n['autorizacao_fornecimento'],
+                                'link_certidoes': n.get('link_certidoes') or '',
                                 'valor_nota': float(n['valor_nota'] or 0.0),
                                 'valor_txt': float_para_moeda(n['valor_nota']),
                             }
@@ -383,6 +420,12 @@ def notas_fiscais_page():
                             rows=rows,
                             row_key='id'
                         ).classes('w-full border border-gray-100 cursor-pointer')
+                        tbl.add_slot('body-cell-link_certidoes', '''
+                            <q-td :props="props">
+                                <a v-if="props.value" :href="props.value" target="_blank" class="text-blue-700 font-bold underline">Certidões ↗</a>
+                                <span v-else class="text-gray-400">-</span>
+                            </q-td>
+                        ''')
                         tbl.on('row-dblclick', lambda e: abrir_edicao(e.args[1]))
 
         recarregar_tudo()
